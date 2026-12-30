@@ -1,0 +1,53 @@
+name: Публикация путеводителя на GitHub Pages
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/pages.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Скачать и проверить сборку r5
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --silent --show-error --retry 4 \
+            https://github.com/paleogis/putevod/releases/download/r5/RGO-2434-web-2026-12-29-r5.zip \
+            --output site.zip
+          echo "bba0f36980f1d81ed50ef1ea1b9c0207d15b27c4ab86d7b5006d622eb5dca8db  site.zip" | sha256sum --check
+          unzip -q site.zip -d public -x README.md start.bat
+          for file in index.html expeditions.html routes.html catalog.html guide.pdf assets/fast/runtime.js data/photo-captions.csv; do
+            test -s "public/$file"
+          done
+          grep -q 'id="preparation"' public/expeditions.html
+      - name: Подготовить файлы сайта
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: ./public
+
+  deploy:
+    needs: build
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Опубликовать путеводитель
+        id: deployment
+        uses: actions/deploy-pages@v4
